@@ -1,39 +1,38 @@
 #include <iostream>
 #include <cstdlib>
+#include <fstream>
 #include <libremidi/libremidi.hpp>
+#include <libremidi/writer.hpp>
 
 
 int main(int argc, char const *argv[])
 {
-
-	//libremidi::examples::arguments args{argc, argv};
-	
-	// auto my_callback = [](const libremidi::message& message){
-	// 	message.size();
-	// 	message[i];
-	// 	message.timestamp;
-	// };
+	libremidi::writer writer;
+	int track = 1;
+	constexpr double microseconds_per_quarter_note = 500000.0; // 120 BPM default
 
 	libremidi::midi_in midiin{
 			{ 
 				.on_message
-				= [](const libremidi::message& message) 
+				= [&writer, &track](const libremidi::message& message) 
 				{ 
-					for(auto thing : message){
-						std::cout << thing;
-					}
-					// std::cout << message.size() << std::endl; 
+					static auto last = std::chrono::steady_clock::now();
+					auto now = std::chrono::steady_clock::now();
+
+					auto elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(now - last).count();
+					int delta_ticks =  static_cast<int>(
+				        (elapsed_us / microseconds_per_quarter_note) * writer.ticksPerQuarterNote
+				    );
+
+					last = now;
+					writer.add_event(delta_ticks, track, message);
 				},
 
-				.ignore_sysex = false,
-				.ignore_timing = false,
-				.ignore_sensing = false,
+				.ignore_sysex = true,
+				.ignore_timing = true,
+				.ignore_sensing = true,
 			},
 	};
-
-	//midiin.open_port(mainport);
-
-	
 	
 	if(auto port = libremidi::midi1::in_default_port()){
   		midiin.open_port(*port);
@@ -44,7 +43,8 @@ int main(int argc, char const *argv[])
 	int c;
 	while ((c = getchar()) != '\n' && c != EOF);
 
-	
+	std::ofstream output{"output.mid", std::ios::binary};
+	writer.write(output);
 
 	return 0;
 }
